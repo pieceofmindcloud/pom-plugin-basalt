@@ -8,6 +8,9 @@
   "sandbox": {
     "network": "loopback",
     "listen": "loopback",
-    "gpu": false
+    "gpu": true,
+    "read_paths": [
+      "/opt/pom/dev-plugins/pom-plugin-basalt/build/runtime"
+    ]
   }
 }
