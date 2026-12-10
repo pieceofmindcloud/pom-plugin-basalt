@@ -86,7 +86,10 @@ impl LoadRequest {
             })
             .unwrap_or_else(|| crate::PLUGIN_CODE.into());
         let role = match value["role"].as_str() {
-            None | Some("both") => None,
+            // `shared`: the whole model on several machines, the gateway balancing
+            // them. Basalt has no session export, so a conversation that moves
+            // is read again on the other machine; the POM keeps it where it was.
+            None | Some("both" | "shared") => None,
             Some(role @ ("prefill" | "decode")) => Some(role.to_owned()),
             Some(other) => return Err(format!("unknown inference role {other}")),
         };
@@ -415,6 +418,13 @@ impl Group {
             .open(run.join("engine.log"))
             .map_err(|error| error.to_string())?;
         let errors = log.try_clone().map_err(|error| error.to_string())?;
+        // The sandbox gives the plugin a writable TMPDIR and no /tmp: keep it,
+        // or use one under HOME (Basalt's vision writes its images there).
+        let tmp = std::env::var("TMPDIR").ok().or_else(|| {
+            let dir = std::path::Path::new(&std::env::var("HOME").ok()?).join("tmp");
+            std::fs::create_dir_all(&dir).ok()?;
+            Some(dir.display().to_string())
+        });
         let mut command = Command::new(&launch.program);
         command
             .args(&launch.args)
@@ -425,6 +435,7 @@ impl Group {
                     .iter()
                     .filter_map(|key| std::env::var(key).ok().map(|value| (*key, value))),
             )
+            .envs(tmp.iter().map(|dir| ("TMPDIR", dir.as_str())))
             .envs(
                 launch
                     .env
@@ -686,6 +697,19 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shared_role_runs_like_a_lone_machine() {
+        let request =
+            LoadRequest::from_json(&json!({"model_path": "/m", "role": "shared"})).unwrap();
+        assert!(request.role.is_none());
+        assert!(
+            LoadRequest::from_json(&json!({"model_path": "/m", "role": "prefill"}))
+                .unwrap()
+                .check()
+                .is_err()
+        );
+    }
 
     #[test]
     fn a_load_request_is_read_with_safe_defaults() {

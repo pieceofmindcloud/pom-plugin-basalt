@@ -43,7 +43,9 @@ pub const VISION: bool = true;
 pub const STAGES: bool = false;
 pub const STAGE_RANGES: &[&str] = &[];
 /// POM settings that apply to this engine's deployments (`pom_settings`).
-pub const POM_SETTINGS: &[&str] = &[];
+/// `inference_role` lets the POM put the whole model on several machines and
+/// balance the requests between them (each runs Basalt alone).
+pub const POM_SETTINGS: &[&str] = &["inference_role"];
 /// How long a model may take to load before the load is an error.
 pub const LOAD_TIMEOUT_SECS: u64 = 1800;
 /// The environment variable an operator sets to a runtime built by hand.
