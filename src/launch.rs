@@ -89,6 +89,15 @@ pub fn runtime_version(runtime: &Path) -> Option<String> {
     value["version"].as_str().map(str::to_owned)
 }
 
+/// Whether the health answer says the model is loaded. Basalt 0.7.2's
+/// `/health` answers 200 while it still loads (`--health-loading 503` came
+/// later), with `"loaded": false`; only `"loaded": true` is ready.
+pub fn is_ready(status: u16, body: &str) -> bool {
+    status == 200
+        && serde_json::from_str::<serde_json::Value>(body)
+            .is_ok_and(|health| health["loaded"] == serde_json::Value::Bool(true))
+}
+
 /// `nvidia-smi --query-gpu=index,compute_cap --format=csv,noheader` read
 /// as `index -> capability`.
 pub fn parse_compute_caps(csv: &str) -> Vec<(u32, String)> {
@@ -176,8 +185,6 @@ pub fn command_with(
         port.to_string(),
         "--alias".into(),
         request.model_label.clone(),
-        "--health-loading".into(),
-        "503".into(),
         "--max-context".into(),
         request.context.to_string(),
     ];
@@ -253,12 +260,22 @@ mod tests {
         let args = launch.args.join(" ");
         assert!(args.starts_with("serve /models/q.basalt --python /rt/.venv/bin/python"));
         assert!(args.contains("--host 127.0.0.1 --port 4242"));
-        assert!(args.contains("--health-loading 503"));
         assert!(!args.contains("--gpu "), "one card needs no --gpu");
         assert!(launch
             .env
             .contains(&("CUDA_VISIBLE_DEVICES".into(), "1".into())));
         assert!(!args.contains("key"), "no secret on the command line");
+    }
+
+    #[test]
+    fn ready_only_once_the_model_is_loaded() {
+        assert!(!is_ready(
+            200,
+            r#"{"status":"ok","loaded":false,"loading":true}"#
+        ));
+        assert!(is_ready(200, r#"{"status":"ok","loaded":true}"#));
+        assert!(!is_ready(503, r#"{"status":"starting"}"#));
+        assert!(!is_ready(200, "not json"));
     }
 
     #[test]

@@ -655,7 +655,11 @@ impl Manager {
             return;
         };
         let healthy = http::request("GET", port, &path, &[], None, Duration::from_secs(1))
-            .is_ok_and(|response| response.status == 200);
+            .is_ok_and(|mut response| {
+                let mut body = String::new();
+                let _ = std::io::Read::read_to_string(&mut response.body, &mut body);
+                launch::is_ready(response.status, &body)
+            });
         let phase = self
             .shared
             .lock()
