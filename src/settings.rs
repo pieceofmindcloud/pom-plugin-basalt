@@ -58,6 +58,32 @@ const fn integer(
     }
 }
 
+const fn number(
+    key: &'static str,
+    en: (&'static str, &'static str),
+    pt: (&'static str, &'static str),
+    min: f64,
+    max: f64,
+) -> Setting {
+    Setting {
+        kind: "number",
+        ..integer(key, en, pt, min, max)
+    }
+}
+
+const fn boolean(
+    key: &'static str,
+    en: (&'static str, &'static str),
+    pt: (&'static str, &'static str),
+) -> Setting {
+    Setting {
+        kind: "boolean",
+        min: None,
+        max: None,
+        ..integer(key, en, pt, 0.0, 0.0)
+    }
+}
+
 /// The engine's settings: `(label, description)` in English and Portuguese.
 pub fn all() -> Vec<Setting> {
     vec![
@@ -133,6 +159,62 @@ pub fn all() -> Vec<Setting> {
             ),
             &["default", "none", "low", "medium", "high", "xhigh", "max"],
         ),
+        number(
+            "temperature",
+            ("Default temperature", "Sampling temperature for requests that name none (empty: the pack's own)."),
+            ("Temperatura padrão", "Temperatura de amostragem para pedidos que não dizem nenhuma (vazio: a do pack)."),
+            0.0,
+            2.0,
+        ),
+        number(
+            "top_p",
+            ("Default top_p", "Nucleus sampling for requests that name none (empty: the pack's own)."),
+            ("top_p padrão", "Amostragem por núcleo para pedidos que não dizem nenhum (vazio: o do pack)."),
+            0.0,
+            1.0,
+        ),
+        integer(
+            "top_k",
+            ("Default top_k", "Candidate tokens for requests that name none (empty: the pack's own)."),
+            ("top_k padrão", "Tokens candidatos para pedidos que não dizem nenhum (vazio: o do pack)."),
+            0.0,
+            1000.0,
+        ),
+        number(
+            "min_p",
+            ("Default min_p", "Minimum probability for requests that name none (empty: the pack's own)."),
+            ("min_p padrão", "Probabilidade mínima para pedidos que não dizem nenhuma (vazio: a do pack)."),
+            0.0,
+            1.0,
+        ),
+        number(
+            "presence_penalty",
+            ("Default presence_penalty", "Presence penalty for requests that name none (empty: the pack's own)."),
+            ("presence_penalty padrão", "Penalidade de presença para pedidos que não dizem nenhuma (vazio: a do pack)."),
+            -2.0,
+            2.0,
+        ),
+        number(
+            "repetition_penalty",
+            ("Default repetition_penalty", "Repetition penalty for requests that name none (empty: the pack's own)."),
+            ("repetition_penalty padrão", "Penalidade de repetição para pedidos que não dizem nenhuma (vazio: a do pack)."),
+            0.0,
+            3.0,
+        ),
+        integer(
+            "reasoning_budget_tokens",
+            ("Thinking budget", "Thinking tokens for requests that name no budget; a request's own value wins (0 = none)."),
+            ("Orçamento de raciocínio", "Tokens de raciocínio para pedidos que não dizem orçamento; o valor do pedido vence (0 = nenhum)."),
+            0.0,
+            1_048_576.0,
+        ),
+        integer(
+            "thinking_loop_tokens",
+            ("Thinking loop stop", "End thinking when one token repeats this many times in a row (Basalt's default: 256; 0 = off)."),
+            ("Parada de laço no raciocínio", "Encerra o raciocínio quando um token se repete tantas vezes seguidas (padrão do Basalt: 256; 0 = desligado)."),
+            0.0,
+            1_048_576.0,
+        ),
         integer(
             "kv_resident",
             (
@@ -160,6 +242,26 @@ pub fn all() -> Vec<Setting> {
             1_048_576.0,
         ),
         integer(
+            "conversation_cache_slots",
+            ("Parked conversations", "At most this many conversations parked in RAM (Basalt's default: 4). Applies with a conversation cache."),
+            ("Conversas estacionadas", "No máximo este número de conversas estacionadas na RAM (padrão do Basalt: 4). Vale com um cache de conversas."),
+            0.0,
+            1024.0,
+        ),
+        integer(
+            "conversation_cache_disk_mib",
+            ("Parked conversations on disk (MiB)", "Disk for parked conversations the RAM cannot hold, instead of dropping them (0 = off)."),
+            ("Conversas estacionadas em disco (MiB)", "Disco para as conversas estacionadas que não cabem na RAM, em vez de descartá-las (0 = desligado)."),
+            0.0,
+            16_777_216.0,
+        ),
+        select(
+            "conversation_cache_eviction",
+            ("Which parked conversation leaves first", "Under pressure: the oldest (lru) or the one whose reuse saves the least per MiB (value)."),
+            ("Qual conversa estacionada sai primeiro", "Sob pressão: a mais antiga (lru) ou a que economiza menos por MiB ao voltar (value)."),
+            &["default", "lru", "value"],
+        ),
+        integer(
             "ram_reserve_mib",
             (
                 "RAM kept free (MiB)",
@@ -184,6 +286,31 @@ pub fn all() -> Vec<Setting> {
             ),
             0.0,
             262_144.0,
+        ),
+        integer(
+            "stall_seconds",
+            ("Engine silence limit (s)", "Restart the engine when a request shows no progress for this long (Basalt's default: 60; 0 = never)."),
+            ("Limite de silêncio do motor (s)", "Reinicia o motor quando um pedido fica sem progresso por esse tempo (padrão do Basalt: 60; 0 = nunca)."),
+            0.0,
+            86_400.0,
+        ),
+        integer(
+            "idle_sleep",
+            ("Idle sleep (s)", "After this long idle, free the VRAM and keep the model in RAM; the next request wakes it in seconds (Linux)."),
+            ("Dormir ocioso (s)", "Depois desse tempo ocioso, libera a VRAM e mantém o modelo na RAM; o próximo pedido o acorda em segundos (Linux)."),
+            0.0,
+            604_800.0,
+        ),
+        select(
+            "script_filter",
+            ("Script filter", "Suppress words leaking in another script (CJK, Cyrillic and others): auto, or ban-cjk."),
+            ("Filtro de escrita", "Suprime palavras que vazam em outra escrita (CJK, cirílico e outras): auto, ou ban-cjk."),
+            &["default", "off", "auto", "ban-cjk"],
+        ),
+        boolean(
+            "no_grammar",
+            ("No grammar", "Do not hold tool calls and JSON answers to their schema inside the engine."),
+            ("Sem gramática", "Não prende as chamadas de ferramenta e as respostas JSON ao seu esquema dentro do motor."),
         ),
     ]
 }

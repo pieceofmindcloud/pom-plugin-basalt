@@ -226,7 +226,14 @@ pub fn command_with(
         args.extend(["--vision".into(), "dynamic".into()]);
     }
     for (key, value) in &request.settings {
+        let flag = format!("--{}", key.replace('_', "-"));
         let value = match value {
+            // A switch is the bare flag; off passes nothing.
+            serde_json::Value::Bool(true) => {
+                args.push(flag);
+                continue;
+            }
+            serde_json::Value::Bool(false) => continue,
             serde_json::Value::String(text) => text.clone(),
             other => other.to_string(),
         };
@@ -236,7 +243,7 @@ pub fn command_with(
             ("vram_reserve_mib", "0") => continue,
             _ => value,
         };
-        args.extend([format!("--{}", key.replace('_', "-")), value]);
+        args.extend([flag, value]);
     }
     let visible: Vec<String> = gpus.iter().map(u32::to_string).collect();
     Ok(Launch {
