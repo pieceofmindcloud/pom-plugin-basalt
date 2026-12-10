@@ -113,13 +113,13 @@ pub fn all() -> Vec<Setting> {
             "vision",
             (
                 "Images",
-                "Image input through the pack's own projector: off, on the GPU (dynamic) or on the CPU.",
+                "Image input through the pack's own projector: auto follows the deployment's vision switch (on the GPU), or off, on the GPU (dynamic), on the CPU.",
             ),
             (
                 "Imagens",
-                "Entrada de imagens pelo projetor do próprio pack: desligada, na GPU (dynamic) ou na CPU.",
+                "Entrada de imagens pelo projetor do próprio pack: auto segue a chave de visão da implantação (na GPU), ou desligada, na GPU (dynamic), na CPU.",
             ),
-            &["off", "dynamic", "cpu"],
+            &["auto", "off", "dynamic", "cpu"],
         ),
         select(
             "reasoning_effort",

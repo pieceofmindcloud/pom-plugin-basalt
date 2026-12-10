@@ -34,8 +34,10 @@ pub const BASALT_ARCHITECTURES: &[&str] = &[
 /// NVIDIA compute capabilities Basalt runs on: desktop Blackwell (sm_120)
 /// and the integrated Blackwell of the DGX Spark (sm_121).
 pub const GPU_COMPUTE_CAPABILITIES: &[&str] = &["12.0", "12.1"];
-/// Images go through the pack's own projector (the `vision` setting), not a
-/// deployment `mmproj`: the bridge passes them on, the POM offers no file.
+/// Images go through the pack's own projector: the POM catalogs a pack with a
+/// `vision` section as its own projector, so a deployment with vision on
+/// sends the pack as `mmproj_path`, and `--vision` follows it (setting
+/// `vision`, `auto` by default).
 pub const VISION: bool = true;
 /// The engine runs a POM layer slice as one stage of a split (feature L6).
 pub const STAGES: bool = false;
@@ -207,13 +209,23 @@ pub fn command_with(
             mode.to_owned(),
         ]);
     }
+    // `auto` (or no choice): images on the GPU when the deployment turned
+    // vision on (the POM then names the pack itself as the projector).
+    let vision = request
+        .settings
+        .get("vision")
+        .and_then(|vision| vision.as_str())
+        .unwrap_or("auto");
+    if vision == "auto" && request.mmproj_path.is_some() {
+        args.extend(["--vision".into(), "dynamic".into()]);
+    }
     for (key, value) in &request.settings {
         let value = match value {
             serde_json::Value::String(text) => text.clone(),
             other => other.to_string(),
         };
         let value = match (key.as_str(), value.as_str()) {
-            (_, "default") | ("gpu_mode", _) => continue,
+            (_, "default") | ("gpu_mode", _) | ("vision", "auto") => continue,
             ("spec", "off") => "0".to_owned(),
             ("vram_reserve_mib", "0") => continue,
             _ => value,
@@ -305,6 +317,34 @@ mod tests {
         assert!(launch
             .env
             .contains(&("CUDA_VISIBLE_DEVICES".into(), "1,2".into())));
+    }
+
+    #[test]
+    fn vision_follows_the_deployment_unless_chosen() {
+        let on = LoadRequest::from_json(
+            &json!({"model_path": "/m.basalt", "mmproj_path": "/m.basalt", "gpus": [1]}),
+        )
+        .unwrap();
+        let args = command_with(Path::new("/rt"), &on, 1, &caps())
+            .unwrap()
+            .args
+            .join(" ");
+        assert!(args.contains("--vision dynamic"));
+        let off = LoadRequest::from_json(&json!({"model_path": "/m.basalt", "gpus": [1]})).unwrap();
+        let args = command_with(Path::new("/rt"), &off, 1, &caps())
+            .unwrap()
+            .args
+            .join(" ");
+        assert!(!args.contains("--vision"));
+        let cpu = LoadRequest::from_json(&json!({
+            "model_path": "/m.basalt", "mmproj_path": "/m.basalt", "gpus": [1], "settings": {"vision": "cpu"}
+        }))
+        .unwrap();
+        let args = command_with(Path::new("/rt"), &cpu, 1, &caps())
+            .unwrap()
+            .args
+            .join(" ");
+        assert!(args.contains("--vision cpu") && !args.contains("dynamic"));
     }
 
     #[test]
