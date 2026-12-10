@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "plugin_code": "basalt",
+  "plugin_abi": 1,
+  "feature_set": [
+    "basalt.core"
+  ],
+  "sandbox": {
+    "network": "loopback",
+    "listen": "loopback",
+    "gpu": false
+  }
+}

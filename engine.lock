@@ -1,0 +1,13 @@
+# The Basalt release this plugin runs, unchanged: no fork, no build. Move the
+# version forward on purpose, in a commit of its own ("engine.lock: Basalt
+# <version>"), with the new archives' sizes and SHA-256 (the release page's
+# asset digests). scripts/build-runtime.sh verifies both before unpacking.
+ENGINE_REPOSITORY=https://github.com/jesdga95/basalt
+ENGINE_VERSION=v0.7.2
+ENGINE_COMMIT=c696074aa19b348df8efcdf2ce5da31f3a61293e
+ASSET_LINUX_X86_64=basalt-v0.7.2-linux-x64.tar.gz
+SIZE_LINUX_X86_64=83105208
+SHA256_LINUX_X86_64=2fea0afddfc95f6860628905c8001d6bb1e65e4514ff6e923c8cc241346aa04d
+ASSET_LINUX_AARCH64=basalt-v0.7.2-linux-arm64.tar.gz
+SIZE_LINUX_AARCH64=81231846
+SHA256_LINUX_AARCH64=8a6e06d632156d2877efcb115f381fe38ea531dc5540464e2f93f5a81ed0baf3
