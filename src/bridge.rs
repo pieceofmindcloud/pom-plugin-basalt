@@ -131,6 +131,27 @@ fn serve(stream: &TcpStream, target: &Target, secret: &str, count: &Arc<AtomicU3
             let _guard = InFlight::enter(count);
             generate(stream, target, &request);
         }
+        ("POST", "/pom/route/turn") => {
+            let _guard = InFlight::enter(count);
+            let Some((port, _model)) = target() else {
+                let _ =
+                    http::respond_json(stream, 503, &json!({"error": "the engine is not ready"}));
+                return;
+            };
+            let body: Value = match serde_json::from_slice(&request.body) {
+                Ok(body) => body,
+                Err(_) => {
+                    let _ = http::respond_json(
+                        stream,
+                        400,
+                        &json!({"error": "the body is not valid JSON"}),
+                    );
+                    return;
+                }
+            };
+            let (status, answer) = crate::turn::handle(port, &body);
+            let _ = http::respond_json(stream, status, &answer);
+        }
         ("GET", "/pom/status") => {
             let ready = target().is_some();
             let _ = http::respond_json(

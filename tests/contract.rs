@@ -188,6 +188,13 @@ fn release_contract_and_packaging_agree() {
     let release = json("release/manifest.json");
     assert_eq!(release["schema"], 1);
     assert_eq!(release["plugin_abi"], 1);
+    let turn = &release["engine_routes"]["list"][0];
+    assert_eq!(turn["path"], "turn");
+    assert_eq!(turn["accept"], serde_json::json!(["application/json"]));
+    assert_eq!(turn["produce"], serde_json::json!(["application/json"]));
+    assert_eq!(turn["timeout_s"], 10);
+    assert_eq!(turn["usage"]["unit"], "tokens");
+    assert!(text("src/engine.rs").contains(r#""routes": [{"path": "turn"}]"#));
     let features = strings(&release["feature_set"]);
     assert!(features
         .iter()

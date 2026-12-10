@@ -256,6 +256,7 @@ impl Snapshot {
             // only on Blackwell cards: the POM offers it those packs and cards.
             "basalt_architectures": launch::BASALT_ARCHITECTURES,
             "gpu_compute_capabilities": launch::GPU_COMPUTE_CAPABILITIES,
+            "routes": [{"path": "turn"}],
             "settings": crate::settings::schema(),
             // The POM's Logs screen gives this engine a tab, read through `rpc.logs`.
             "logs": true,
@@ -740,6 +741,7 @@ mod tests {
         let mut snapshot = Snapshot::new();
         let service = snapshot.service();
         assert_eq!(service["kind"], "inference");
+        assert_eq!(service["routes"][0]["path"], "turn");
         assert_eq!(service["status"], "waiting");
         snapshot.runtime = Some(PathBuf::from("/rt"));
         snapshot.phase = Phase::Ready;
