@@ -191,6 +191,10 @@ pub fn command_with(
         request.model_label.clone(),
         "--max-context".into(),
         request.context.to_string(),
+        // The POM asks for the room its own count leaves, which does not see
+        // an image's tokens: the engine shortens max_tokens to what is left
+        // instead of refusing the turn.
+        "--fit-max-tokens".into(),
     ];
     // GLM and ERNIE run one slot and refuse the flag.
     if request.sessions > 1 {
