@@ -217,6 +217,58 @@ pub struct Delta {
     pub finish: Option<String>,
     pub usage: Option<Value>,
     pub timings: Option<Value>,
+    /// Pieces of tool calls: `(index, name, arguments fragment)`.
+    pub calls: Vec<(u64, Option<String>, String)>,
+}
+
+/// Tool calls the engine's server took out of the text (`tool_calls`
+/// deltas), joined by index. The POM gateway parses calls from the answer
+/// text in the model's own form, so they go back as text at the end.
+#[derive(Default)]
+pub struct Calls {
+    calls: Vec<(u64, String, String)>,
+}
+
+impl Calls {
+    pub fn add(&mut self, index: u64, name: Option<String>, arguments: &str) {
+        let position = match self.calls.iter().position(|call| call.0 == index) {
+            Some(position) => position,
+            None => {
+                self.calls.push((index, String::new(), String::new()));
+                self.calls.len() - 1
+            }
+        };
+        let call = &mut self.calls[position];
+        if let Some(name) = name {
+            call.1.push_str(&name);
+        }
+        call.2.push_str(arguments);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.calls.is_empty()
+    }
+
+    /// The calls in the Qwen form Basalt's chat template asks for
+    /// (`<tool_call><function=NAME><parameter=KEY>VALUE</parameter>...`):
+    /// a string value as written, any other value as JSON.
+    pub fn render(&self) -> String {
+        let mut text = String::new();
+        for (_, name, arguments) in &self.calls {
+            text.push_str(&format!("<tool_call>\n<function={name}>\n"));
+            if let Ok(Value::Object(arguments)) = serde_json::from_str::<Value>(arguments) {
+                for (key, value) in arguments {
+                    let value = match value {
+                        Value::String(text) => text,
+                        other => other.to_string(),
+                    };
+                    text.push_str(&format!("<parameter={key}>\n{value}\n</parameter>\n"));
+                }
+            }
+            text.push_str("</function>\n</tool_call>\n");
+        }
+        text
+    }
 }
 
 /// One `data:` payload of the engine's server-sent events.
@@ -248,6 +300,21 @@ pub fn parse_event(data: &str) -> Result<Delta, String> {
             .get("timings")
             .filter(|timings| timings.is_object())
             .cloned(),
+        calls: delta["tool_calls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|call| {
+                (
+                    call["index"].as_u64().unwrap_or(0),
+                    call["function"]["name"].as_str().map(str::to_owned),
+                    call["function"]["arguments"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                )
+            })
+            .collect(),
     })
 }
 
@@ -341,6 +408,7 @@ fn generate(stream: &TcpStream, target: &Target, request: &Request) {
         return;
     }
     let (mut finish, mut usage, mut timings, mut first) = (None, json!({}), None, None);
+    let mut calls = Calls::default();
     let mut line = String::new();
     loop {
         line.clear();
@@ -367,7 +435,10 @@ fn generate(stream: &TcpStream, target: &Target, request: &Request) {
                 return;
             }
         };
-        if delta.text.is_some() || delta.reasoning.is_some() {
+        for (index, name, arguments) in &delta.calls {
+            calls.add(*index, name.clone(), arguments);
+        }
+        if delta.text.is_some() || delta.reasoning.is_some() || !delta.calls.is_empty() {
             first.get_or_insert_with(|| started.elapsed());
         }
         let sent = delta
@@ -387,6 +458,15 @@ fn generate(stream: &TcpStream, target: &Target, request: &Request) {
         finish = delta.finish.or(finish);
         usage = delta.usage.unwrap_or(usage);
         timings = delta.timings.or(timings);
+    }
+    if !calls.is_empty() {
+        if out.line(&json!({"t": calls.render()})).is_err() {
+            return;
+        }
+        // The calls are the answer's end: the POM reads them from the text.
+        if finish.as_deref() == Some("tool_calls") {
+            finish = Some("stop".into());
+        }
     }
     let _ = out.line(&done_line(
         finish.as_deref(),
@@ -440,6 +520,24 @@ mod tests {
         let prefill = engine_request(&json!({"prompt": "x", "prefill_only": true}), "m");
         assert!(prefill.unwrap_err().contains("prefill"));
         assert!(engine_request(&json!({}), "m").is_err());
+    }
+
+    #[test]
+    fn tool_calls_go_back_as_text_in_the_model_form() {
+        let mut calls = Calls::default();
+        for data in [
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"write_file","arguments":""}}]}}]}"#,
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\": \"snake.html\", "}}]}}]}"#,
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"lines\": 3}"}}]}}]}"#,
+        ] {
+            for (index, name, arguments) in parse_event(data).unwrap().calls {
+                calls.add(index, name, &arguments);
+            }
+        }
+        assert_eq!(
+            calls.render(),
+            "<tool_call>\n<function=write_file>\n<parameter=path>\nsnake.html\n</parameter>\n<parameter=lines>\n3\n</parameter>\n</function>\n</tool_call>\n"
+        );
     }
 
     #[test]
