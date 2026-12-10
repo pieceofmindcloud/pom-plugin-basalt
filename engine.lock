@@ -11,3 +11,10 @@ SHA256_LINUX_X86_64=2fea0afddfc95f6860628905c8001d6bb1e65e4514ff6e923c8cc241346a
 ASSET_LINUX_AARCH64=basalt-v0.7.2-linux-arm64.tar.gz
 SIZE_LINUX_AARCH64=81231846
 SHA256_LINUX_AARCH64=8a6e06d632156d2877efcb115f381fe38ea531dc5540464e2f93f5a81ed0baf3
+# CUDA 13 runtime libraries the archive links dynamically (libcudart,
+# libcublas, libcublasLt), carried in build/runtime/lib from NVIDIA's own
+# wheels, so the runtime also runs on a node image without them (the dev
+# image's CUDA "base" flavor). The CUDA 13.0 Update 2 versions, the release's
+# own toolkit.
+CUDA_RUNTIME_WHEEL=nvidia-cuda-runtime==13.0.96
+CUBLAS_WHEEL=nvidia-cublas==13.1.0.3

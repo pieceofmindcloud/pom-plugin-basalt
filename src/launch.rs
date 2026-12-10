@@ -219,8 +219,8 @@ pub fn command_with(
         args,
         env: vec![
             ("CUDA_VISIBLE_DEVICES".into(), visible.join(",")),
-            // CUDA 13 runtime libraries the release links against: the node
-            // image's, or the ones the runtime carries.
+            // CUDA 13 runtime libraries the release links against: the ones
+            // the runtime carries first, else the node image's.
             (
                 "LD_LIBRARY_PATH".into(),
                 format!(
