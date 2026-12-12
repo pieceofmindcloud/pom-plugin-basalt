@@ -9,6 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+getrandom = "0.2"
 
 [[test]]
 name = "contract"
