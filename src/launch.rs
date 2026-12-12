@@ -278,12 +278,16 @@ mod tests {
     #[test]
     fn the_server_listens_on_loopback_on_the_given_port() {
         let request = LoadRequest::from_json(
-            &json!({"model_path": "/models/q.basalt", "model_label": "q", "n_ctx": 8192, "gpus": [1]}),
+            &json!({"model_path": crate::abs("/models/q.basalt"), "model_label": "q", "n_ctx": 8192, "gpus": [1]}),
         )
         .unwrap();
         let launch = command_with(Path::new("/rt"), &request, 4242, &caps()).unwrap();
         let args = launch.args.join(" ");
-        assert!(args.starts_with("serve /models/q.basalt --python /rt/.venv/bin/python"));
+        assert!(args.starts_with(&format!(
+            "serve {} --python {}",
+            crate::abs("/models/q.basalt"),
+            python(Path::new("/rt")).display()
+        )));
         assert!(args.contains("--host 127.0.0.1 --port 4242"));
         assert!(!args.contains("--gpu "), "one card needs no --gpu");
         assert!(launch
@@ -309,14 +313,15 @@ mod tests {
         assert_eq!(blackwell_gpus(&[], &caps()), vec![1, 2]);
         assert_eq!(blackwell_gpus(&[5], &caps()), vec![5], "unknown card stays");
         let request =
-            LoadRequest::from_json(&json!({"model_path": "/m.basalt", "gpus": [0]})).unwrap();
+            LoadRequest::from_json(&json!({"model_path": crate::abs("/m.basalt"), "gpus": [0]}))
+                .unwrap();
         assert!(command_with(Path::new("/rt"), &request, 1, &caps()).is_err());
     }
 
     #[test]
     fn two_cards_get_a_mode_and_settings_become_flags() {
         let request = LoadRequest::from_json(&json!({
-            "model_path": "/m.basalt", "gpus": [1, 2], "max_sessions": 4,
+            "model_path": crate::abs("/m.basalt"), "gpus": [1, 2], "max_sessions": 4,
             "settings": {"drafter": "mtp", "spec": "off", "kv": "default", "gpu_mode": "split"}
         }))
         .unwrap();
@@ -335,7 +340,7 @@ mod tests {
     #[test]
     fn vision_follows_the_deployment_unless_chosen() {
         let on = LoadRequest::from_json(
-            &json!({"model_path": "/m.basalt", "mmproj_path": "/m.basalt", "gpus": [1]}),
+            &json!({"model_path": crate::abs("/m.basalt"), "mmproj_path": crate::abs("/m.basalt"), "gpus": [1]}),
         )
         .unwrap();
         let args = command_with(Path::new("/rt"), &on, 1, &caps())
@@ -343,14 +348,16 @@ mod tests {
             .args
             .join(" ");
         assert!(args.contains("--vision dynamic"));
-        let off = LoadRequest::from_json(&json!({"model_path": "/m.basalt", "gpus": [1]})).unwrap();
+        let off =
+            LoadRequest::from_json(&json!({"model_path": crate::abs("/m.basalt"), "gpus": [1]}))
+                .unwrap();
         let args = command_with(Path::new("/rt"), &off, 1, &caps())
             .unwrap()
             .args
             .join(" ");
         assert!(!args.contains("--vision"));
         let cpu = LoadRequest::from_json(&json!({
-            "model_path": "/m.basalt", "mmproj_path": "/m.basalt", "gpus": [1], "settings": {"vision": "cpu"}
+            "model_path": crate::abs("/m.basalt"), "mmproj_path": crate::abs("/m.basalt"), "gpus": [1], "settings": {"vision": "cpu"}
         }))
         .unwrap();
         let args = command_with(Path::new("/rt"), &cpu, 1, &caps())
@@ -362,7 +369,8 @@ mod tests {
 
     #[test]
     fn a_gguf_is_refused() {
-        let request = LoadRequest::from_json(&json!({"model_path": "/m.gguf"})).unwrap();
+        let request =
+            LoadRequest::from_json(&json!({"model_path": crate::abs("/m.gguf")})).unwrap();
         assert!(command_with(Path::new("/rt"), &request, 1, &caps()).is_err());
     }
 }
